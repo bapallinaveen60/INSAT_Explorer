@@ -624,7 +624,7 @@ export function evaluateProductAt(
   }
 }
 
-function interpolateStops(value: number, stops: ColorStop[]): [number, number, number, number] {
+export function interpolateStops(value: number, stops: ColorStop[]): [number, number, number, number] {
   if (value <= stops[0].value) return stops[0].color;
   if (value >= stops[stops.length - 1].value) return stops[stops.length - 1].color;
   for (let i = 0; i < stops.length - 1; i++) {
