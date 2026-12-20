@@ -24,7 +24,7 @@ async function loadTsModule(relPath) {
 }
 
 const { COURSE_CHAPTERS } = await loadTsModule('src/data/courseChapters.ts');
-const { INSAT_IMAGER_CHANNELS } = await loadTsModule('src/data/channelsData.ts');
+const { INSAT_IMAGER_CHANNELS, INSAT_SOUNDER_CHANNELS } = await loadTsModule('src/data/channelsData.ts');
 const { ATBD_PRODUCTS } = await loadTsModule('src/data/atbdProductsData.ts');
 
 function esc(str = '') {
@@ -445,28 +445,183 @@ const chaptersHtml = COURSE_CHAPTERS.map((chap) => {
     </article>`;
 }).join('\n');
 
+const atbdChapterHtml = `
+  <article class="chapter-block">
+    <div class="chapter-banner" style="background:#8a3c8f">
+      <div class="chap-kicker">CHAPTER 09 · ADVANCED ATBD ALGORITHMS</div>
+      <h1>Operational INSAT-3D / 3DR Geophysical Products</h1>
+      <p>Complete ATBD retrieval workflows, physical principles, KaTeX formulations, and limitations for all 8 operational products.</p>
+    </div>
+    ${ATBD_PRODUCTS.map(
+      (p, idx) => `
+      <section class="guide-page">
+        <div class="page-badge" style="background:#8a3c8f">
+          <span>● ATBD Product ${idx + 1}: ${esc(p.shortTitle)}</span>
+          <span>${esc(p.atbdReference)}</span>
+        </div>
+        <div class="page-title-block">
+          <h2>${esc(p.title)}</h2>
+          <p class="page-sub">Codes: ${esc(p.productCodes.join(' · '))}</p>
+        </div>
+
+        <div class="step-card">
+          <div class="step-num">1</div>
+          <div class="step-content">
+            <h3>Why It Matters &amp; What INSAT Observes</h3>
+            <p class="lead">${renderInlineMath(p.whyItMatters)}</p>
+            <p class="lead">${renderInlineMath(p.whatInsatObserves)}</p>
+            <div style="margin-top:4px">
+              ${p.channels
+                .map(
+                  (ch) =>
+                    `<div class="quiz-opt" style="margin-bottom:2px"><span class="opt-id">${esc(ch.band)}</span><span><strong>${esc(ch.wavelength)}</strong> (${esc(ch.resolution)}) — ${esc(ch.role)}</span></div>`
+                )
+                .join('')}
+            </div>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-num">2</div>
+          <div class="step-content">
+            <h3>Physical Principle &amp; ATBD Workflow</h3>
+            <p class="lead">${renderInlineMath(p.physicalPrinciple)}</p>
+            <ul class="bullets">
+              ${p.workflowSteps.map((s) => `<li>${renderInlineMath(s)}</li>`).join('')}
+            </ul>
+            ${p.equations
+              .map(
+                (eq) => `
+              <div class="formula-box">
+                <div class="formula-head">
+                  <span>${esc(eq.label)}</span>
+                  <span class="formula-tag">ATBD Equation</span>
+                </div>
+                <div class="formula-math">${renderBlockMath(eq.latex)}</div>
+                ${eq.notes ? `<div class="formula-exp">${renderInlineMath(eq.notes)}</div>` : ''}
+              </div>`
+              )
+              .join('')}
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-num">3</div>
+          <div class="step-content">
+            <h3>Documented Methodology &amp; Limitations</h3>
+            <ul class="bullets">
+              ${p.documentedMethodology.map((m) => `<li><strong>ATBD:</strong> ${renderInlineMath(m)}</li>`).join('')}
+            </ul>
+            <div class="alert-box trap-box">
+              <div class="trap-title">LIMITATIONS &amp; UNCERTAINTY</div>
+              <ul class="bullets" style="margin:3px 0 0 0">
+                ${p.limitations.map((l) => `<li>${renderInlineMath(l)}</li>`).join('')}
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>`
+    ).join('\n')}
+  </article>`;
+
+const realDataPhysicsChapterHtml = `
+  <article class="chapter-block">
+    <div class="chapter-banner" style="background:#b45309">
+      <div class="chap-kicker">CHAPTER 10 · PHYSICS &amp; REAL L1C DATA REFERENCE</div>
+      <h1>Atmospheric Windows, Cirrus Bias &amp; Real MOSDAC L1C</h1>
+      <p>How trace gases carve spectral windows, why thin cirrus tricks infrared thermometers, and how real INSAT-3DR L1C SGP HDF5 files are calibrated.</p>
+    </div>
+
+    <section class="guide-page">
+      <div class="page-badge" style="background:#b45309">
+        <span>● Atmospheric Physics Lab</span>
+        <span>Page 1 of 2</span>
+      </div>
+      <div class="page-title-block">
+        <h2>Atmospheric Windows &amp; Semitransparent Cirrus</h2>
+        <p class="page-sub">Why INSAT channels avoid certain wavelengths and what happens when clouds are semi-transparent.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-num">1</div>
+        <div class="step-content">
+          <h3>Gas Absorption &amp; Spectral Windows</h3>
+          <ul class="bullets">
+            <li><strong>Clean Windows (0.55–0.75 µm, 10.2–12.5 µm):</strong> Minimal molecular absorption lets surface and cloud-top radiation reach 35,786 km nearly unattenuated.</li>
+            <li><strong>Water Vapour Band (6.5–7.1 µm):</strong> Strong vibrational-rotational H₂O absorption blocks surface radiation, isolating mid-to-upper tropospheric moisture (300–600 hPa).</li>
+            <li><strong>CO₂ &amp; O₃ Sounder Bands:</strong> The 13.3–14.7 µm CO₂ wing and 9.69 µm O₃ band allow vertical temperature and total ozone profiling.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="step-card">
+        <div class="step-num">2</div>
+        <div class="step-content">
+          <h3>Semitransparent Cirrus Warm Bias</h3>
+          <p class="lead">For a thin cirrus cloud with emissivity ${renderInlineMath('$\\varepsilon_c < 1$')}, observed radiance mixes cold cloud emission with warm surface radiation leaking through:</p>
+          <div class="formula-box">
+            <div class="formula-head">
+              <span>TWO-LAYER RADIATIVE TRANSFER</span>
+              <span class="formula-tag">Cirrus Bias Equation</span>
+            </div>
+            <div class="formula-math">${renderBlockMath('I_{\\text{obs}}(\\lambda) = \\varepsilon_c B_\\lambda(T_c) + (1 - \\varepsilon_c) B_\\lambda(T_s)')}</div>
+            <div class="formula-exp">When ${renderInlineMath('$\\varepsilon_c = 0.4$')}, 60% of the signal comes from the warm Earth below, making a 215 K cirrus deck appear as ~265 K in single-channel TIR-1!</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="guide-page">
+      <div class="page-badge" style="background:#10508f">
+        <span>● Real INSAT-3DR L1C SGP Reference</span>
+        <span>Page 2 of 2</span>
+      </div>
+      <div class="page-title-block">
+        <h2>Opening Real MOSDAC INSAT-3DR L1C_SGP HDF5 Granules</h2>
+        <p class="page-sub">Schema verified on 3RIMG_15AUG2024_0615_L1C_SGP_V01R00.h5 (Full-Frame Monsoon Peak).</p>
+      </div>
+      <div class="step-card">
+        <div class="step-num">3</div>
+        <div class="step-content">
+          <h3>L1C_SGP Datasets, 1024-Entry LUTs &amp; Mercator Grid</h3>
+          <ul class="bullets">
+            <li><strong>Channel Arrays:</strong> <code>IMG_VIS</code>, <code>IMG_SWIR</code>, <code>IMG_MIR</code>, <code>IMG_WV</code>, <code>IMG_TIR1</code>, <code>IMG_TIR2</code> stored as <code>uint16 (1, 3207, 3062)</code> 10-bit digital counts.</li>
+            <li><strong>1024-Entry LUTs:</strong> Root-level lookup tables (<code>IMG_VIS_ALBEDO</code>, <code>IMG_TIR1_TEMP</code>, etc.) map raw DN (0–1023) directly to physical units, with <code>999.0</code> marking fill values.</li>
+            <li><strong>WGS84 Mercator Projection:</strong> <code>Projection_Information</code> defines origin <code>75.0°E</code> covering <code>50°S–50°N, 20°E–130°E</code> via <code>X (3062)</code> and <code>Y (3207)</code> in meters.</li>
+          </ul>
+          <div class="code-box">
+            <div class="code-head">Python: Real INSAT-3DR L1C_SGP Calibration</div>
+            <pre>import h5py, numpy as np
+with h5py.File("3RIMG_15AUG2024_0615_L1C_SGP_V01R00.h5", "r") as f:
+    dn  = f["IMG_TIR1"][0]            # (3207, 3062) uint16
+    lut = f["IMG_TIR1_TEMP"][:]       # (1024,) float32 (K)
+    tb  = np.where(lut[dn] == 999.0, np.nan, lut[dn])</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </article>`;
+
 const appendixHtml = `
   <article class="chapter-block">
     <div class="chapter-banner" style="background:#1b6b3c">
-      <div class="chap-kicker">APPENDIX A · ISRO / IMD ATBD REFERENCE</div>
-      <h1>INSAT-3D / 3DR Spectral Channels &amp; Products</h1>
-      <p>Quick field reference for the 6 VHRR Imager channels and 8 operational ATBD geophysical products.</p>
+      <div class="chap-kicker">APPENDIX A · COMPLETE INSTRUMENT SPECIFICATIONS</div>
+      <h1>INSAT-3D / 3DR Imager &amp; 19-Channel Sounder</h1>
+      <p>Full spectral, spatial, detector, and weighting-function specifications for both orbital payloads.</p>
     </div>
     <div class="step-card">
       <div class="step-num">1</div>
       <div class="step-content">
-        <h3>INSAT-3D / 3DR 6-Channel VHRR Imager</h3>
+        <h3>6-Channel VHRR Imager Specifications</h3>
         <table class="ref-table">
           <thead>
-            <tr><th>Channel</th><th>Band (µm)</th><th>Res.</th><th>Primary Observation</th></tr>
+            <tr><th>Channel</th><th>Band (µm)</th><th>Res.</th><th>Detector &amp; Primary Observation</th></tr>
           </thead>
           <tbody>
             ${INSAT_IMAGER_CHANNELS.map(
               (c) => `<tr>
                 <td><strong>${esc(c.shortName)}</strong></td>
-                <td class="mono">${esc(c.spectralBandMicrons)}</td>
-                <td class="mono">${esc(c.nominalResolutionKm)} km</td>
-                <td>${esc(c.measurementPhysicalProperty)}</td>
+                <td class="mono">${esc(c.wavelengthBand)}</td>
+                <td class="mono">${esc(c.spatialResolutionKm)} km</td>
+                <td><span class="muted">${esc(c.detectorType)}</span><br/>${esc(c.measurementPhysicalProperty)}</td>
               </tr>`
             ).join('')}
           </tbody>
@@ -476,17 +631,19 @@ const appendixHtml = `
     <div class="step-card">
       <div class="step-num">2</div>
       <div class="step-content">
-        <h3>Operational ATBD Geophysical Products</h3>
+        <h3>19-Channel Atmospheric Sounder Channels</h3>
         <table class="ref-table">
           <thead>
-            <tr><th>Product</th><th>Channels</th><th>Core Method &amp; Units</th></tr>
+            <tr><th>Ch</th><th>Band</th><th>λ (µm)</th><th>Gas</th><th>Peak / Target Layer</th></tr>
           </thead>
           <tbody>
-            ${ATBD_PRODUCTS.map(
-              (p) => `<tr>
-                <td><strong>${esc(p.shortTitle)}</strong><br/><span class="muted">${esc(p.title)}</span></td>
-                <td class="mono">${esc(p.channels.map((ch) => ch.band).join(', '))}</td>
-                <td>${esc(p.whatInsatObserves)}</td>
+            ${INSAT_SOUNDER_CHANNELS.map(
+              (s) => `<tr>
+                <td class="mono"><strong>${s.number}</strong></td>
+                <td>${esc(s.band)}</td>
+                <td class="mono">${s.centralWavelengthMicrons.toFixed(2)}</td>
+                <td class="mono">${esc(s.principalAbsorbingGas)}</td>
+                <td>${esc(s.targetLayer)} — <span class="muted">${esc(s.purpose)}</span></td>
               </tr>`
             ).join('')}
           </tbody>
@@ -498,8 +655,8 @@ const appendixHtml = `
 const tocHtml = `
   <section class="toc-page">
     <div class="toc-header">
-      <div class="toc-kicker">FIELD GUIDE CONTENTS</div>
-      <h2>Chapters &amp; Learning Path</h2>
+      <div class="toc-kicker">FIELD GUIDE CONTENTS · FULL UNABRIDGED EDITION</div>
+      <h2>Chapters, Algorithms &amp; Reference</h2>
     </div>
     <div class="toc-list">
       ${COURSE_CHAPTERS.map(
@@ -514,10 +671,26 @@ const tocHtml = `
         </div>`
       ).join('')}
       <div class="toc-item">
+        <div class="toc-num" style="background:#8a3c8f">09</div>
+        <div class="toc-info">
+          <div class="toc-title">Operational INSAT-3D/3DR Geophysical Products (8 ATBD Labs)</div>
+          <div class="toc-sub">SST, OLR, AOD &amp; Fog, Fire &amp; Smoke, Snow Cover, UTH, LST, and Total Ozone.</div>
+        </div>
+        <div class="toc-level">Advanced</div>
+      </div>
+      <div class="toc-item">
+        <div class="toc-num" style="background:#b45309">10</div>
+        <div class="toc-info">
+          <div class="toc-title">Atmospheric Windows, Cirrus Bias &amp; Real MOSDAC L1C Data</div>
+          <div class="toc-sub">Gas absorption spectra, two-layer cirrus radiative transfer, and real L1C_SGP HDF5 calibration.</div>
+        </div>
+        <div class="toc-level">Reference</div>
+      </div>
+      <div class="toc-item">
         <div class="toc-num" style="background:#1b6b3c">A</div>
         <div class="toc-info">
-          <div class="toc-title">Appendix A: INSAT-3D/3DR Channels &amp; ATBD Products</div>
-          <div class="toc-sub">Spectral bands, spatial resolution, and operational retrieval summary.</div>
+          <div class="toc-title">Appendix A: Full 6-Ch Imager &amp; 19-Ch Sounder Specifications</div>
+          <div class="toc-sub">Complete spectral, detector, and vertical weighting-function tables.</div>
         </div>
         <div class="toc-level">Reference</div>
       </div>
@@ -1174,13 +1347,15 @@ const html = `<!doctype html>
       </div>
       <div class="cover-meta">
         <span>FORMAT: A5 FIELD GUIDE (148 × 210 mm)</span>
-        <span>8 CHAPTERS + APPENDIX</span>
+        <span>10 CHAPTERS + APPENDIX (FULL)</span>
       </div>
     </div>
   </section>
 
   ${tocHtml}
   ${chaptersHtml}
+  ${atbdChapterHtml}
+  ${realDataPhysicsChapterHtml}
   ${appendixHtml}
 </body>
 </html>`;
