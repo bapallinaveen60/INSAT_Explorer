@@ -90,13 +90,24 @@ def dataset_slice(
     format: Literal["json", "png"] = Query("json", description="Output format: json grid or png image tile"),
     cmap: Literal["thermal", "rain", "vis"] = Query("thermal", description="Colormap for PNG rendering"),
     calibrated: bool = Query(True, description="Apply LUT / Planck calibration and fill-value masking"),
+    min_lat: Optional[float] = Query(None, ge=-90.0, le=90.0, description="Optional bounding box min latitude"),
+    max_lat: Optional[float] = Query(None, ge=-90.0, le=90.0, description="Optional bounding box max latitude"),
+    min_lon: Optional[float] = Query(None, ge=-180.0, le=360.0, description="Optional bounding box min longitude"),
+    max_lon: Optional[float] = Query(None, ge=-180.0, le=360.0, description="Optional bounding box max longitude"),
 ):
     path = _resolve_or_404(dataset_id)
+    bbox = (
+        (min_lat, max_lat, min_lon, max_lon)
+        if None not in (min_lat, max_lat, min_lon, max_lon)
+        else None
+    )
     try:
         if format == "png":
-            png_bytes = render_slice_png(path, channel=channel, stride=stride, cmap=cmap)
+            png_bytes = render_slice_png(path, channel=channel, stride=stride, cmap=cmap, bbox=bbox)
             return Response(content=png_bytes, media_type="image/png")
-        return read_channel_slice(path, channel=channel, stride=stride, apply_calibration=calibrated)
+        return read_channel_slice(
+            path, channel=channel, stride=stride, apply_calibration=calibrated, bbox=bbox
+        )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 

@@ -226,8 +226,8 @@ def radiance_to_reflectance(
 def apply_lut_calibration(
     dn: np.ndarray,
     lut: np.ndarray,
-    saturated_dn: int = 1023,
-    min_dn: int = 0,
+    saturated_dn: Optional[int] = 1023,
+    min_dn: Optional[int] = 0,
     fill_values: Sequence[float] = DEFAULT_FILL_VALUES,
 ) -> np.ndarray:
     """
@@ -236,7 +236,11 @@ def apply_lut_calibration(
     dn_arr = np.asarray(dn)
     out = np.full(dn_arr.shape, np.nan, dtype=np.float64)
 
-    valid = (dn_arr > min_dn) & (dn_arr < saturated_dn) & (dn_arr >= 0) & (dn_arr < len(lut))
+    valid = (dn_arr >= 0) & (dn_arr < len(lut))
+    if min_dn is not None:
+        valid &= dn_arr > min_dn
+    if saturated_dn is not None:
+        valid &= dn_arr < saturated_dn
     if np.any(valid):
         vals = np.asarray(lut, dtype=np.float64)[dn_arr[valid].astype(np.int64)]
         vals = mask_fill_values(vals, fill_values=fill_values)

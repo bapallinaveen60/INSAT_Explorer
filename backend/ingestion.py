@@ -53,6 +53,7 @@ except ImportError:
 
 SUPPORTED_EXTENSIONS = (".h5", ".hdf5", ".nc", ".nc4")
 DEFAULT_DATA_DIR = Path(__file__).resolve().parent / "data"
+REAL_INSAT_DATA_DIR = Path(r"D:\Projects\@GeoVision\Insat_data\Selected_L1C")
 SAMPLE_FILENAME = "3DIMG_08NOV2026_0900_L1B_L2B_SAMPLE.h5"
 
 # Channels exposed as inspectable 2D grids
@@ -67,6 +68,16 @@ DATA_CHANNEL_CANDIDATES = (
     "GPI_RainRate",
     "IMSRA_RainRate",
 )
+
+# Root-level 1024-entry LUTs used in MOSDAC L1C_SGP HDF5 files
+L1C_LUT_MAP: dict[str, tuple[str, str]] = {
+    "IMG_TIR1": ("IMG_TIR1_TEMP", "K"),
+    "IMG_TIR2": ("IMG_TIR2_TEMP", "K"),
+    "IMG_WV": ("IMG_WV_TEMP", "K"),
+    "IMG_MIR": ("IMG_MIR_TEMP", "K"),
+    "IMG_VIS": ("IMG_VIS_ALBEDO", "%"),
+    "IMG_SWIR": ("IMG_SWIR_RADIANCE", "mW.cm-2.sr-1.micron-1"),
+}
 
 
 def _decode_attr(val: Any) -> Any:
@@ -103,6 +114,121 @@ def _get_fill_value(dset: h5py.Dataset) -> float:
     return -999.0
 
 
+def _get_mercator_params(h5f: h5py.File) -> Optional[dict[str, float]]:
+    """Extract CF Mercator projection parameters from Projection_Information if present."""
+    if "Projection_Information" not in h5f or "X" not in h5f or "Y" not in h5f:
+        return None
+    proj = h5f["Projection_Information"]
+    grid_name = str(_decode_attr(proj.attrs.get("grid_mapping_name", ""))).strip().lower()
+    if grid_name != "mercator":
+        return None
+    return {
+        "a": float(_decode_attr(proj.attrs.get("semi_major_axis", 6378137.0))),
+        "b": float(_decode_attr(proj.attrs.get("semi_minor_axis", 6356752.3142))),
+        "lon0": float(_decode_attr(proj.attrs.get("longitude_of_projection_origin", 75.0))),
+        "lat_ts": float(_decode_attr(proj.attrs.get("standard_parallel", 0.0))),
+        "fe": float(_decode_attr(proj.attrs.get("false_easting", 0.0))),
+        "fn": float(_decode_attr(proj.attrs.get("false_northing", 0.0))),
+    }
+
+
+def mercator_forward(lat_deg: Any, lon_deg: Any, params: dict[str, float]) -> tuple[Any, Any]:
+    """Convert geographic (lat, lon) in degrees to ellipsoidal Mercator (X, Y) in meters."""
+    a = params["a"]
+    b = params["b"]
+    e = math.sqrt(max(0.0, 1.0 - (b * b) / (a * a)))
+    lat_ts = math.radians(params["lat_ts"])
+    k0 = math.cos(lat_ts) / math.sqrt(1.0 - (e * math.sin(lat_ts)) ** 2) if lat_ts != 0.0 else 1.0
+
+    lat_r = np.deg2rad(np.clip(lat_deg, -89.9, 89.9))
+    lon_r = np.deg2rad(lon_deg)
+    lon0_r = math.radians(params["lon0"])
+
+    sin_lat = np.sin(lat_r)
+    con = ((1.0 - e * sin_lat) / (1.0 + e * sin_lat)) ** (0.5 * e)
+    x = params["fe"] + a * k0 * (lon_r - lon0_r)
+    y = params["fn"] + a * k0 * np.log(np.tan(math.pi / 4.0 + 0.5 * lat_r) * con)
+    return x, y
+
+
+def mercator_inverse(x: Any, y: Any, params: dict[str, float]) -> tuple[Any, Any]:
+    """Convert ellipsoidal Mercator (X, Y) in meters to geographic (lat, lon) in degrees."""
+    a = params["a"]
+    b = params["b"]
+    e = math.sqrt(max(0.0, 1.0 - (b * b) / (a * a)))
+    lat_ts = math.radians(params["lat_ts"])
+    k0 = math.cos(lat_ts) / math.sqrt(1.0 - (e * math.sin(lat_ts)) ** 2) if lat_ts != 0.0 else 1.0
+
+    lon0_r = math.radians(params["lon0"])
+    lon_r = lon0_r + (np.asarray(x, dtype=np.float64) - params["fe"]) / (a * k0)
+
+    t = np.exp(-(np.asarray(y, dtype=np.float64) - params["fn"]) / (a * k0))
+    phi = (math.pi / 2.0) - 2.0 * np.arctan(t)
+    for _ in range(7):
+        sin_phi = np.sin(phi)
+        con = ((1.0 - e * sin_phi) / (1.0 + e * sin_phi)) ** (0.5 * e)
+        phi = (math.pi / 2.0) - 2.0 * np.arctan(t * con)
+
+    return np.rad2deg(phi), np.rad2deg(lon_r)
+
+
+def _is_2d_or_3d_channel(obj: Any) -> bool:
+    return isinstance(obj, h5py.Dataset) and (obj.ndim == 2 or (obj.ndim == 3 and obj.shape[0] == 1))
+
+
+def _read_raw_slice(dset: h5py.Dataset, row_slice: slice, col_slice: slice) -> np.ndarray:
+    if dset.ndim == 3 and dset.shape[0] == 1:
+        return dset[0, row_slice, col_slice]
+    return dset[row_slice, col_slice]
+
+
+def _resolve_bbox_slices(
+    h5f: h5py.File,
+    stride: int,
+    bbox: Optional[tuple[float, float, float, float]],
+) -> tuple[slice, slice]:
+    """Resolve (row_slice, col_slice) for an optional (min_lat, max_lat, min_lon, max_lon) bbox."""
+    if bbox is None:
+        return slice(None, None, stride), slice(None, None, stride)
+
+    min_lat, max_lat, min_lon, max_lon = bbox
+    merc = _get_mercator_params(h5f)
+    if merc is not None:
+        x_arr = h5f["X"][:]
+        y_arr = h5f["Y"][:]
+        x0, y0 = mercator_forward(min_lat, min_lon, merc)
+        x1, y1 = mercator_forward(max_lat, max_lon, merc)
+        col_idx = np.where((x_arr >= min(x0, x1)) & (x_arr <= max(x0, x1)))[0]
+        row_idx = np.where((y_arr >= min(y0, y1)) & (y_arr <= max(y0, y1)))[0]
+        if row_idx.size > 0 and col_idx.size > 0:
+            return (
+                slice(int(row_idx[0]), int(row_idx[-1]) + 1, stride),
+                slice(int(col_idx[0]), int(col_idx[-1]) + 1, stride),
+            )
+        return slice(None, None, stride), slice(None, None, stride)
+
+    lat_name, lon_name = _get_lat_lon_names(h5f)
+    if lat_name and lon_name and h5f[lat_name].ndim == 2:
+        lat_arr = mask_fill_values(h5f[lat_name][:])
+        lon_arr = mask_fill_values(h5f[lon_name][:])
+        mask = (
+            np.isfinite(lat_arr)
+            & np.isfinite(lon_arr)
+            & (lat_arr >= min_lat)
+            & (lat_arr <= max_lat)
+            & (lon_arr >= min_lon)
+            & (lon_arr <= max_lon)
+        )
+        rows, cols = np.where(mask)
+        if rows.size > 0 and cols.size > 0:
+            return (
+                slice(int(rows.min()), int(rows.max()) + 1, stride),
+                slice(int(cols.min()), int(cols.max()) + 1, stride),
+            )
+
+    return slice(None, None, stride), slice(None, None, stride)
+
+
 def _read_channel_array_calibrated(
     h5f: h5py.File,
     channel: str,
@@ -114,11 +240,11 @@ def _read_channel_array_calibrated(
     Read only the requested [row_slice, col_slice] from HDF5 without loading
     the full dataset, mask fill values, and apply LUT or Planck calibration.
     """
-    if channel not in h5f or not isinstance(h5f[channel], h5py.Dataset):
+    if channel not in h5f or not _is_2d_or_3d_channel(h5f[channel]):
         raise KeyError(f"Channel '{channel}' not found in dataset")
 
     dset = h5f[channel]
-    raw = dset[row_slice, col_slice]
+    raw = _read_raw_slice(dset, row_slice, col_slice)
     fill_val = _get_fill_value(dset)
     fill_values = tuple({fill_val, *DEFAULT_FILL_VALUES})
     units = str(_decode_attr(dset.attrs.get("units", "")))
@@ -127,7 +253,7 @@ def _read_channel_array_calibrated(
         arr = mask_fill_values(raw, fill_values=fill_values)
         return arr, units or "raw"
 
-    # Check if dataset has an associated MOSDAC LUT in CALIBRATION/
+    # Check if dataset has an associated MOSDAC LUT in CALIBRATION/ (L1B/sample)
     lut_map = {
         "IMG_TIR1": "CALIBRATION/TIR1_TEMP_LUT",
         "IMG_TIR2": "CALIBRATION/TIR2_TEMP_LUT",
@@ -137,13 +263,31 @@ def _read_channel_array_calibrated(
         "IMG_SWIR": "CALIBRATION/SWIR_ALBEDO_LUT",
     }
 
+    min_dn_arg: Optional[int] = 0 if fill_val == 0 else None
+    sat_dn_arg: Optional[int] = 1023 if fill_val == 1023 else None
+
     if channel in lut_map and lut_map[channel] in h5f:
-        lut = h5f[lut_map[channel]][:]
+        lut_dset = h5f[lut_map[channel]]
+        lut = lut_dset[:]
+        lut_fills = tuple({*fill_values, _get_fill_value(lut_dset), 999.0})
         calibrated = apply_lut_calibration(
-            raw, lut, saturated_dn=1023, min_dn=0, fill_values=fill_values
+            raw, lut, saturated_dn=sat_dn_arg, min_dn=min_dn_arg, fill_values=lut_fills
         )
         default_unit = "%" if channel in ("IMG_VIS", "IMG_SWIR") else "K"
         return calibrated, units or default_unit
+
+    # Check root-level MOSDAC L1C_SGP LUTs (e.g., IMG_TIR1_TEMP, IMG_VIS_ALBEDO, IMG_SWIR_RADIANCE)
+    if channel in L1C_LUT_MAP:
+        lut_name, default_unit = L1C_LUT_MAP[channel]
+        if lut_name in h5f and isinstance(h5f[lut_name], h5py.Dataset):
+            lut_dset = h5f[lut_name]
+            lut = lut_dset[:]
+            lut_fills = tuple({*fill_values, _get_fill_value(lut_dset), 999.0})
+            lut_units = str(_decode_attr(lut_dset.attrs.get("units", default_unit)))
+            calibrated = apply_lut_calibration(
+                raw, lut, saturated_dn=sat_dn_arg, min_dn=min_dn_arg, fill_values=lut_fills
+            )
+            return calibrated, units or lut_units or default_unit
 
     # Fallback: linear gain/offset + Planck inverse for thermal channels
     if channel in INSAT_CHANNEL_SPECS and np.issubdtype(dset.dtype, np.integer):
@@ -168,11 +312,23 @@ def _read_channel_array_calibrated(
 
 def compute_geobounds(h5f: h5py.File, sample_stride: int = 8) -> dict[str, Optional[float]]:
     """
-    Estimate geolocation bounds using strided subsample reads so multi-GB
-    Latitude/Longitude grids are never fully materialized in memory.
+    Estimate geolocation bounds using strided subsample reads (or Mercator X/Y
+    axes for L1C_SGP) so multi-GB arrays are never fully materialized in memory.
     """
     lat_name, lon_name = _get_lat_lon_names(h5f)
     if not lat_name or not lon_name:
+        merc = _get_mercator_params(h5f)
+        if merc is not None:
+            x_arr = h5f["X"][:]
+            y_arr = h5f["Y"][:]
+            lat_vals, _ = mercator_inverse(np.full_like(y_arr, x_arr[0]), y_arr, merc)
+            _, lon_vals = mercator_inverse(x_arr, np.full_like(x_arr, y_arr[0]), merc)
+            return {
+                "min_lat": round(float(np.min(lat_vals)), 4),
+                "max_lat": round(float(np.max(lat_vals)), 4),
+                "min_lon": round(float(np.min(lon_vals)), 4),
+                "max_lon": round(float(np.max(lon_vals)), 4),
+            }
         return {"min_lat": None, "max_lat": None, "min_lon": None, "max_lon": None}
 
     lat_dset = h5f[lat_name]
@@ -210,36 +366,42 @@ def get_metadata(dataset_path: Path, dataset_id: str) -> dict[str, Any]:
 
         for name in h5f.keys():
             obj = h5f[name]
-            if isinstance(obj, h5py.Dataset) and obj.ndim == 2 and name in DATA_CHANNEL_CANDIDATES:
+            if _is_2d_or_3d_channel(obj) and name in DATA_CHANNEL_CANDIDATES:
+                h_dim, w_dim = int(obj.shape[-2]), int(obj.shape[-1])
                 if shape_2d is None:
-                    shape_2d = [int(obj.shape[0]), int(obj.shape[1])]
+                    shape_2d = [h_dim, w_dim]
                 spec = INSAT_CHANNEL_SPECS.get(name)
+                ch_units = str(_decode_attr(obj.attrs.get("units", "")))
+                if not ch_units and name in L1C_LUT_MAP and L1C_LUT_MAP[name][0] in h5f:
+                    lut_obj = h5f[L1C_LUT_MAP[name][0]]
+                    ch_units = str(_decode_attr(lut_obj.attrs.get("units", L1C_LUT_MAP[name][1])))
+                if not ch_units:
+                    ch_units = spec.units if spec else ""
+                wl_raw = obj.attrs.get(
+                    "central_wavelength_um",
+                    obj.attrs.get("central_wavelength", spec.central_wavelength_um if spec else 0.0),
+                )
                 channels.append(
                     {
                         "name": name,
-                        "shape": [int(obj.shape[0]), int(obj.shape[1])],
+                        "shape": [h_dim, w_dim],
                         "chunks": list(obj.chunks) if obj.chunks else None,
                         "dtype": str(obj.dtype),
-                        "units": str(_decode_attr(obj.attrs.get("units", spec.units if spec else ""))),
+                        "units": ch_units,
                         "long_name": str(_decode_attr(obj.attrs.get("long_name", name))),
-                        "wavelength_um": float(
-                            _decode_attr(
-                                obj.attrs.get(
-                                    "central_wavelength_um",
-                                    spec.central_wavelength_um if spec else 0.0,
-                                )
-                            )
-                        ),
+                        "wavelength_um": round(float(_decode_attr(wl_raw)), 4),
                         "fill_value": _get_fill_value(obj),
                     }
                 )
 
+        merc = _get_mercator_params(h5f)
         bounds = compute_geobounds(h5f)
         return {
             "id": dataset_id,
             "filename": dataset_path.name,
             "file_size_bytes": dataset_path.stat().st_size,
             "is_sample": "SAMPLE" in dataset_path.name.upper(),
+            "projection": "mercator" if merc is not None else "swath_latlon",
             "dimensions": shape_2d or [0, 0],
             "bounds": bounds,
             "channels": channels,
@@ -253,25 +415,40 @@ def read_channel_slice(
     channel: str,
     stride: int = 4,
     apply_calibration: bool = True,
+    bbox: Optional[tuple[float, float, float, float]] = None,
 ) -> dict[str, Any]:
     """
-    Read a downsampled 2D grid slice directly from HDF5 chunks.
+    Read a downsampled 2D grid slice directly from HDF5 chunks, optionally
+    cropped to a (min_lat, max_lat, min_lon, max_lon) bounding box.
     """
     stride = max(1, min(int(stride), 64))
     with h5py.File(dataset_path, "r") as h5f:
-        row_sl = slice(None, None, stride)
-        col_sl = slice(None, None, stride)
+        row_sl, col_sl = _resolve_bbox_slices(h5f, stride, bbox)
         grid, units = _read_channel_array_calibrated(
             h5f, channel, row_sl, col_sl, apply_calibration=apply_calibration
         )
         lat_name, lon_name = _get_lat_lon_names(h5f)
         lat_vals = None
         lon_vals = None
+        lat_1d = None
+        lon_1d = None
         if lat_name and lon_name and h5f[lat_name].ndim == 2:
             lat_sub = mask_fill_values(h5f[lat_name][row_sl, col_sl])
             lon_sub = mask_fill_values(h5f[lon_name][row_sl, col_sl])
             lat_vals = np.where(np.isfinite(lat_sub), np.round(lat_sub, 3), None).tolist()
             lon_vals = np.where(np.isfinite(lon_sub), np.round(lon_sub, 3), None).tolist()
+        else:
+            merc = _get_mercator_params(h5f)
+            if merc is not None:
+                x_sub = h5f["X"][col_sl]
+                y_sub = h5f["Y"][row_sl]
+                lat_axis, _ = mercator_inverse(np.zeros_like(y_sub), y_sub, merc)
+                _, lon_axis = mercator_inverse(x_sub, np.zeros_like(x_sub), merc)
+                lat_1d = np.round(lat_axis, 3).tolist()
+                lon_1d = np.round(lon_axis, 3).tolist()
+                lon_grid, lat_grid = np.meshgrid(lon_axis, lat_axis)
+                lat_vals = np.round(lat_grid, 3).tolist()
+                lon_vals = np.round(lon_grid, 3).tolist()
 
         finite = grid[np.isfinite(grid)]
         valid_count = int(finite.size)
@@ -292,6 +469,8 @@ def read_channel_slice(
             "grid": grid_json,
             "lat": lat_vals,
             "lon": lon_vals,
+            "lat_1d": lat_1d,
+            "lon_1d": lon_1d,
         }
 
 
@@ -300,6 +479,7 @@ def render_slice_png(
     channel: str,
     stride: int = 2,
     cmap: str = "thermal",
+    bbox: Optional[tuple[float, float, float, float]] = None,
 ) -> bytes:
     """
     Render a downsampled 2D channel slice into an RGBA PNG image in memory.
@@ -307,8 +487,9 @@ def render_slice_png(
     """
     stride = max(1, min(int(stride), 32))
     with h5py.File(dataset_path, "r") as h5f:
+        row_sl, col_sl = _resolve_bbox_slices(h5f, stride, bbox)
         grid, _ = _read_channel_array_calibrated(
-            h5f, channel, slice(None, None, stride), slice(None, None, stride), apply_calibration=True
+            h5f, channel, row_sl, col_sl, apply_calibration=True
         )
 
     finite = np.isfinite(grid)
@@ -350,54 +531,68 @@ def render_slice_png(
 
 def inspect_pixel(dataset_path: Path, lat: float, lon: float) -> dict[str, Any]:
     """
-    Find the nearest pixel to (lat, lon) using a coarse-to-fine chunked search
+    Find the nearest pixel to (lat, lon) using either Mercator X/Y projection
+    or a coarse-to-fine chunked search on 2D Latitude/Longitude arrays,
     and return calibrated values across all channels plus decoded quality flags.
     """
     with h5py.File(dataset_path, "r") as h5f:
+        merc = _get_mercator_params(h5f)
         lat_name, lon_name = _get_lat_lon_names(h5f)
-        if not lat_name or not lon_name:
-            raise ValueError("Dataset does not contain Latitude/Longitude geolocation arrays")
 
-        lat_dset = h5f[lat_name]
-        lon_dset = h5f[lon_name]
-        n_rows, n_cols = lat_dset.shape
+        if merc is not None:
+            x_arr = h5f["X"][:]
+            y_arr = h5f["Y"][:]
+            tx, ty = mercator_forward(lat, lon, merc)
+            col = int(np.argmin(np.abs(x_arr - tx)))
+            row = int(np.argmin(np.abs(y_arr - ty)))
+            actual_lat, actual_lon = mercator_inverse(float(x_arr[col]), float(y_arr[row]), merc)
+            actual_lat = float(actual_lat)
+            actual_lon = float(actual_lon)
+            distance_deg = float(math.hypot(actual_lat - lat, actual_lon - lon))
+        elif lat_name and lon_name:
+            lat_dset = h5f[lat_name]
+            lon_dset = h5f[lon_name]
+            n_rows, n_cols = lat_dset.shape
 
-        # Step 1: Coarse strided search
-        step_r = max(1, n_rows // 64)
-        step_c = max(1, n_cols // 64)
-        lat_coarse = mask_fill_values(lat_dset[::step_r, ::step_c])
-        lon_coarse = mask_fill_values(lon_dset[::step_r, ::step_c])
+            # Step 1: Coarse strided search
+            step_r = max(1, n_rows // 64)
+            step_c = max(1, n_cols // 64)
+            lat_coarse = mask_fill_values(lat_dset[::step_r, ::step_c])
+            lon_coarse = mask_fill_values(lon_dset[::step_r, ::step_c])
 
-        dist_coarse = (lat_coarse - lat) ** 2 + (lon_coarse - lon) ** 2
-        if not np.any(np.isfinite(dist_coarse)):
-            raise ValueError("No valid geolocation pixels found in dataset")
+            dist_coarse = (lat_coarse - lat) ** 2 + (lon_coarse - lon) ** 2
+            if not np.any(np.isfinite(dist_coarse)):
+                raise ValueError("No valid geolocation pixels found in dataset")
 
-        cr, cc = np.unravel_index(int(np.nanargmin(dist_coarse)), dist_coarse.shape)
-        est_r, est_c = cr * step_r, cc * step_c
+            cr, cc = np.unravel_index(int(np.nanargmin(dist_coarse)), dist_coarse.shape)
+            est_r, est_c = cr * step_r, cc * step_c
 
-        # Step 2: Fine search in a bounded local window around (est_r, est_c)
-        r0 = max(0, est_r - step_r - 2)
-        r1 = min(n_rows, est_r + step_r + 3)
-        c0 = max(0, est_c - step_c - 2)
-        c1 = min(n_cols, est_c + step_c + 3)
+            # Step 2: Fine search in a bounded local window around (est_r, est_c)
+            r0 = max(0, est_r - step_r - 2)
+            r1 = min(n_rows, est_r + step_r + 3)
+            c0 = max(0, est_c - step_c - 2)
+            c1 = min(n_cols, est_c + step_c + 3)
 
-        lat_win = mask_fill_values(lat_dset[r0:r1, c0:c1])
-        lon_win = mask_fill_values(lon_dset[r0:r1, c0:c1])
-        dist_win = (lat_win - lat) ** 2 + (lon_win - lon) ** 2
+            lat_win = mask_fill_values(lat_dset[r0:r1, c0:c1])
+            lon_win = mask_fill_values(lon_dset[r0:r1, c0:c1])
+            dist_win = (lat_win - lat) ** 2 + (lon_win - lon) ** 2
 
-        fr, fc = np.unravel_index(int(np.nanargmin(dist_win)), dist_win.shape)
-        row = int(r0 + fr)
-        col = int(c0 + fc)
+            fr, fc = np.unravel_index(int(np.nanargmin(dist_win)), dist_win.shape)
+            row = int(r0 + fr)
+            col = int(c0 + fc)
 
-        actual_lat = float(lat_win[fr, fc])
-        actual_lon = float(lon_win[fr, fc])
-        distance_deg = float(math.sqrt(dist_win[fr, fc]))
+            actual_lat = float(lat_win[fr, fc])
+            actual_lon = float(lon_win[fr, fc])
+            distance_deg = float(math.sqrt(dist_win[fr, fc]))
+        else:
+            raise ValueError("Dataset does not contain Latitude/Longitude or Mercator X/Y geolocation")
 
         # Read single-pixel values across all available channels
         channels_out: dict[str, dict[str, Any]] = {}
         for ch in DATA_CHANNEL_CANDIDATES:
-            if ch in h5f and isinstance(h5f[ch], h5py.Dataset):
-                raw_val = h5f[ch][row, col]
+            if ch in h5f and _is_2d_or_3d_channel(h5f[ch]):
+                dset = h5f[ch]
+                raw_val = dset[0, row, col] if (dset.ndim == 3 and dset.shape[0] == 1) else dset[row, col]
                 cal_arr, units = _read_channel_array_calibrated(
                     h5f, ch, slice(row, row + 1), slice(col, col + 1), apply_calibration=True
                 )
@@ -632,29 +827,46 @@ def generate_sample_insat_file(
 
 
 class DatasetRegistry:
-    """Manages available INSAT-3D HDF5/NetCDF4 granules on disk."""
+    """Manages available INSAT-3D/3DR HDF5/NetCDF4 granules on disk."""
 
     def __init__(self, data_dir: Optional[Path] = None) -> None:
-        env_dir = os.environ.get("INSAT_DATA_DIR")
-        self.data_dir = Path(env_dir) if env_dir else (data_dir or DEFAULT_DATA_DIR)
+        self.data_dir = data_dir or DEFAULT_DATA_DIR
         self.data_dir.mkdir(parents=True, exist_ok=True)
+
+        self.search_dirs: list[Path] = [self.data_dir]
+        env_dir = os.environ.get("INSAT_DATA_DIR")
+        extra_dir = Path(env_dir) if env_dir else (REAL_INSAT_DATA_DIR if REAL_INSAT_DATA_DIR.exists() else None)
+        if extra_dir is not None and extra_dir.exists():
+            try:
+                if extra_dir.resolve() != self.data_dir.resolve():
+                    self.search_dirs.append(extra_dir)
+            except OSError:
+                self.search_dirs.append(extra_dir)
+
         self.ensure_sample_dataset()
 
     def ensure_sample_dataset(self) -> Path:
-        existing = self._scan_files()
-        if not existing:
+        local_files = [
+            p
+            for p in sorted(self.data_dir.iterdir())
+            if p.is_file() and p.suffix.lower() in SUPPORTED_EXTENSIONS
+        ]
+        if not local_files:
             sample_path = self.data_dir / SAMPLE_FILENAME
             generate_sample_insat_file(sample_path)
             return sample_path
-        return existing[0]
+        return local_files[0]
 
     def _scan_files(self) -> list[Path]:
         files: list[Path] = []
-        if not self.data_dir.exists():
-            return files
-        for p in sorted(self.data_dir.iterdir()):
-            if p.is_file() and p.suffix.lower() in SUPPORTED_EXTENSIONS:
-                files.append(p)
+        seen_names: set[str] = set()
+        for d in self.search_dirs:
+            if not d.exists():
+                continue
+            for p in sorted(d.iterdir()):
+                if p.is_file() and p.suffix.lower() in SUPPORTED_EXTENSIONS and p.name not in seen_names:
+                    files.append(p)
+                    seen_names.add(p.name)
         return files
 
     def list_datasets(self) -> list[dict[str, Any]]:
