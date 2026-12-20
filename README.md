@@ -141,6 +141,26 @@ $$\mathbf{Question} \longrightarrow \mathbf{Intuition} \longrightarrow \mathbf{V
 
 ---
 
+## 🚀 Interactive Labs & Phase 3–5 Platform Features
+
+- **🗺️ MapLibre India Product Explorer (`#/lab/explorer`)**:
+  - Interactive MapLibre GL JS canvas over the India sector (`62°E–100°E, 2°N–38°N`) with toggleable offline GeoJSON basemap/graticule and OpenStreetMap tiles.
+  - **10 INSAT Products**: `VIS`, `TIR-1`, `WV`, `CMK`, `RAIN`, `OLR`, `SST`, `AOD`, `FOG`, and `LST` with continuous/discrete color ramps and opacity controls.
+  - **3 Meteorological Case Studies**: Bay of Bengal Tropical Cyclone, Western Ghats Monsoon, and Indo-Gangetic Plain Winter Fog with multi-frame time-series playback and a live **Pixel Inspector** (land/ocean/cloud masking & physical telemetry).
+- **🧪 Expanded ATBD Algorithm Suite (`#/lab/algorithms`)**:
+  - Alongside the core **IMSRA Rain**, **GPI Rain**, **Cloud Mask**, and **AMV** labs, includes **8 interactive ATBD Algorithm Labs** (`SST`, `OLR`, `AOD & Fog`, `Fire & Smoke`, `Snow`, `UTH`, `LST`, and `Total Ozone`) with KaTeX equations, channel specs, and live parameter sliders.
+- **🌡️ Atmospheric Window & Cloud-Top Simulators (`#/lab/physics`)**:
+  - **Atmospheric Window Simulator**: Interactive gas optical depth & spectral transmittance ($0.4\text{–}15.0\ \mu\text{m}$) showing $\text{H}_2\text{O}$, $\text{CO}_2$, $\text{O}_3$, and $\text{CH}_4$ absorption bands relative to INSAT-3D channels.
+  - **Cloud-Top Simulator**: Demonstrates semi-transparent thin cirrus emissivity ($\varepsilon$) warm bias vs. thick convective anvils at TIR-1 ($10.8\ \mu\text{m}$).
+- **✅ Learning Path Quiz Progress**:
+  - Persistent chapter self-check quizzes (`localStorage`-backed via `progressStorage`) with real-time completion tracking across chapters in the Course Reader.
+- **🐍 FastAPI HDF5 / NetCDF4 Backend (`backend/`)**:
+  - Python/FastAPI service for chunked HDF5 (`.h5`, `.hdf5`) and NetCDF4 (`.nc`, `.nc4`) ingestion, radiometric LUT calibration, `-999.0` fill-value masking, and quality bitmask decoding.
+  - Supports real MOSDAC `.h5` granules (including `L1C_SGP` `.h5` and `3DIMG` L1B/L2B granules) placed in `backend/data/` (or via `INSAT_DATA_DIR`), and auto-generates a sample Bay of Bengal cyclone granule (`3DIMG_08NOV2026_0900_L1B_L2B_SAMPLE.h5`) when empty.
+  - Exposes `/health`, `/api/datasets`, `/api/dataset/{id}/metadata`, `/api/dataset/{id}/slice`, `/api/dataset/{id}/pixel`, and `/api/dataset/{id}/stats`. See [`backend/README.md`](./backend/README.md) for setup and `pytest` instructions.
+
+---
+
 ## 📑 Official ISRO & IMD ATBD Reference Library
 
 All algorithms and physical models implemented in INSAT Explorer are sourced from the official Algorithm Theoretical Basis Documents located in the [`atbd_docs/`](./atbd_docs/) directory:
@@ -161,8 +181,11 @@ All algorithms and physical models implemented in INSAT Explorer are sourced fro
 
 ## 💻 Tech Stack & Architecture
 
-- **Core**: React 19, TypeScript 5.8
-- **Build Engine**: Vite 8 (with dual-mode base URL for seamless local development and production GitHub Pages deployment)
+- **Core**: React 19, TypeScript, Vite 8
+- **Mapping & 3D**: MapLibre GL JS (India Product Explorer) & Three.js
+- **Testing**: Vitest (`npm test`) for frontend unit tests and Pytest (`pytest backend/tests/test_backend.py`) for the FastAPI backend
+- **Backend (Optional)**: Python FastAPI, `h5py`, `numpy`, `Pillow` (`backend/`)
+- **CI/CD**: GitHub Actions workflow (`.github/workflows/deploy.yml`) running `npm test` and `npm run build` on Node 20 before deploying to GitHub Pages.
 - **Styling**: Tailwind CSS v4 with custom typography and CSS custom properties
 - **Math Rendering**: KaTeX with complete TeX typesetting for Planck, Wien, and ISRO equations
 - **Iconography**: Lucide React
@@ -201,12 +224,17 @@ All algorithms and physical models implemented in INSAT Explorer are sourced fro
    ```
    Open your browser and navigate to `http://localhost:5173/`.
 
-4. **Build for production**:
+4. **Run unit tests**:
+   ```bash
+   npm test
+   ```
+
+5. **Build for production**:
    ```bash
    npm run build
    ```
 
-5. **Preview production build locally**:
+6. **Preview production build locally**:
    ```bash
    npm run preview
    ```
@@ -232,6 +260,7 @@ INSAT Explorer supports URL hash navigation for direct access to any chapter or 
 | Physics Lab Simulators | `#/lab/physics` |
 | Algorithm Retrieval Lab | `#/lab/algorithms` |
 | Data Studio Inspector | `#/lab/datastudio` |
+| India Product Explorer | `#/lab/explorer` |
 
 ---
 
