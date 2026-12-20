@@ -1,5 +1,7 @@
 import React from 'react';
 import { PlanckSimulator } from '../simulators/PlanckSimulator';
+import { AtmosphericWindowSimulator } from '../simulators/AtmosphericWindowSimulator';
+import { CloudTopSimulator } from '../simulators/CloudTopSimulator';
 import { Flame, Sparkles, BookOpen } from 'lucide-react';
 import { KaTeXMath } from '../common/KaTeXMath';
 
@@ -20,8 +22,10 @@ export const AtmosphericPhysicsLabView: React.FC = () => {
           </p>
         </div>
 
-        {/* Live Simulator */}
+        {/* Live Simulators */}
         <PlanckSimulator />
+        <AtmosphericWindowSimulator />
+        <CloudTopSimulator />
 
         {/* Theory Card: Planck Law and Inversion Formula */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">

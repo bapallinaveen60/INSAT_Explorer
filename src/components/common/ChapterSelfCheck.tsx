@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { SelfCheckQuestion } from '../../types/course';
 import { CheckCircle2, XCircle, ArrowRight } from 'lucide-react';
+import { getQuizCompletion, recordQuizCompletion } from '../../utils/progressStorage';
 
 interface ChapterSelfCheckProps {
   question: SelfCheckQuestion;
@@ -8,8 +9,23 @@ interface ChapterSelfCheckProps {
 }
 
 export const ChapterSelfCheck: React.FC<ChapterSelfCheckProps> = ({ question, onNext }) => {
-  const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
-  const [hasRevealed, setHasRevealed] = useState(false);
+  const [selectedOptionId, setSelectedOptionId] = useState<string | null>(() => {
+    const saved = getQuizCompletion(question.id);
+    return saved ? saved.selectedOptionId : null;
+  });
+  const [hasRevealed, setHasRevealed] = useState<boolean>(() => {
+    return Boolean(getQuizCompletion(question.id));
+  });
+  const [isCompleted, setIsCompleted] = useState<boolean>(() => {
+    return Boolean(getQuizCompletion(question.id));
+  });
+
+  useEffect(() => {
+    const saved = getQuizCompletion(question.id);
+    setSelectedOptionId(saved ? saved.selectedOptionId : null);
+    setHasRevealed(Boolean(saved));
+    setIsCompleted(Boolean(saved));
+  }, [question.id]);
 
   const selectedOption = question.options.find(o => o.id === selectedOptionId);
   const correctOption = question.options.find(o => o.isCorrect);
@@ -17,12 +33,22 @@ export const ChapterSelfCheck: React.FC<ChapterSelfCheckProps> = ({ question, on
   return (
     <div className="border-2 border-[#2a2825] bg-[#fffdf8] rounded-2xl p-6 shadow-[3px_3px_0_rgba(42,40,37,0.14)] mt-8">
       {/* Self-check header */}
-      <div className="flex items-center justify-between border-b-2 border-[#b9b3a8] pb-3 mb-5">
+      <div className="flex flex-wrap items-center justify-between border-b-2 border-[#b9b3a8] pb-3 mb-5 gap-2">
         <div className="flex items-center gap-2">
           <span className="w-3 h-3 rounded-full bg-[#10508f]" />
           <h4 className="text-base md:text-lg font-black text-[#10508f] tracking-tight">
             Chapter Self-Check
           </h4>
+          {isCompleted && (
+            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono font-bold border ${
+              selectedOption?.isCorrect
+                ? 'bg-[#e9f5ec] text-[#1c7a4a] border-[#1c7a4a]'
+                : 'bg-[#fef9ef] text-[#b45309] border-[#b45309]'
+            }`}>
+              <CheckCircle2 className="w-3 h-3" />
+              {selectedOption?.isCorrect ? 'Completed' : 'Attempted'}
+            </span>
+          )}
         </div>
         <span className="text-xs font-mono text-[#86817a]">
           Read the question, commit, then check
@@ -60,6 +86,8 @@ export const ChapterSelfCheck: React.FC<ChapterSelfCheckProps> = ({ question, on
               onClick={() => {
                 setSelectedOptionId(option.id);
                 setHasRevealed(true);
+                setIsCompleted(true);
+                recordQuizCompletion(question.id, option.id, option.isCorrect);
               }}
               className={`w-full text-left p-4 rounded-xl transition-all flex items-start gap-3.5 ${borderStyle} cursor-pointer group shadow-[2px_2px_0_rgba(42,40,37,0.08)]`}
             >

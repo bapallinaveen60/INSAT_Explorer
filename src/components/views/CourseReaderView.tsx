@@ -18,6 +18,21 @@ import { SounderProfileSimulator } from '../simulators/SounderProfileSimulator';
 import { AmvSimulator } from '../simulators/AmvSimulator';
 import { DataStudioInspector } from '../simulators/DataStudioInspector';
 import { ChevronLeft, ChevronRight, Menu, BookOpen, CheckCircle2, Compass, Sparkles } from 'lucide-react';
+import { getAllQuizCompletions, PROGRESS_UPDATED_EVENT, ProgressMap } from '../../utils/progressStorage';
+
+type LearningPathFilter = 'all' | 'beginner' | 'intermediate' | 'advanced';
+
+function getChapterDifficulty(chapId: number): Exclude<LearningPathFilter, 'all'> {
+  if (chapId <= 3) return 'beginner';
+  if (chapId <= 6) return 'intermediate';
+  return 'advanced';
+}
+
+const DIFFICULTY_BADGE: Record<Exclude<LearningPathFilter, 'all'>, { label: string; className: string }> = {
+  beginner: { label: 'Beginner', className: 'bg-[#e9f5ec] text-[#1c7a4a] border-[#1c7a4a]' },
+  intermediate: { label: 'Intermediate', className: 'bg-[#dceeff] text-[#10508f] border-[#10508f]' },
+  advanced: { label: 'Advanced', className: 'bg-[#f3e8ff] text-[#8a3c8f] border-[#8a3c8f]' },
+};
 
 interface CourseReaderViewProps {
   chapterId: number;
@@ -31,6 +46,24 @@ export const CourseReaderView: React.FC<CourseReaderViewProps> = ({
   onNavigate
 }) => {
   const [showToc, setShowToc] = useState<boolean>(false);
+  const [pathFilter, setPathFilter] = useState<LearningPathFilter>('all');
+  const [quizProgress, setQuizProgress] = useState<ProgressMap>(() => getAllQuizCompletions());
+
+  useEffect(() => {
+    const syncProgress = () => setQuizProgress(getAllQuizCompletions());
+    window.addEventListener(PROGRESS_UPDATED_EVENT, syncProgress);
+    window.addEventListener('storage', syncProgress);
+    return () => {
+      window.removeEventListener(PROGRESS_UPDATED_EVENT, syncProgress);
+      window.removeEventListener('storage', syncProgress);
+    };
+  }, []);
+
+  const allQuizIds = COURSE_CHAPTERS.flatMap(c =>
+    c.pages.filter(p => p.selfCheck).map(p => p.selfCheck!.id)
+  );
+  const completedQuizCount = allQuizIds.filter(id => Boolean(quizProgress[id])).length;
+  const totalQuizCount = allQuizIds.length;
 
   // Find active chapter and page
   const currentChapter = COURSE_CHAPTERS.find(c => c.id === chapterId) || COURSE_CHAPTERS[0];
@@ -388,13 +421,73 @@ export const CourseReaderView: React.FC<CourseReaderViewProps> = ({
               </button>
             </div>
 
+            {/* Overall Quiz Progress */}
+            <div className="mb-4 p-3 rounded-xl bg-[#fffdf8] border-2 border-[#2a2825] shadow-[2px_2px_0_rgba(42,40,37,0.1)]">
+              <div className="flex items-center justify-between text-xs font-mono font-bold text-[#1d1c19] mb-1.5">
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-[#1c7a4a]" />
+                  Learning Progress
+                </span>
+                <span className="text-[#10508f]">
+                  {completedQuizCount}/{totalQuizCount} Quizzes Completed
+                </span>
+              </div>
+              <div className="w-full h-2 rounded-full bg-[#e5e0d3] overflow-hidden border border-[#2a2825]">
+                <div
+                  className="h-full bg-[#1c7a4a] transition-all duration-300"
+                  style={{ width: `${totalQuizCount > 0 ? (completedQuizCount / totalQuizCount) * 100 : 0}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Learning Path Filter Pills */}
+            <div className="flex flex-wrap gap-1.5 mb-4">
+              {(
+                [
+                  { id: 'all', label: 'All (8)' },
+                  { id: 'beginner', label: 'Beginner (1–3)' },
+                  { id: 'intermediate', label: 'Intermediate (4–6)' },
+                  { id: 'advanced', label: 'Advanced (7–8)' },
+                ] as { id: LearningPathFilter; label: string }[]
+              ).map((pill) => (
+                <button
+                  key={pill.id}
+                  onClick={() => setPathFilter(pill.id)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold border-2 transition-all cursor-pointer ${
+                    pathFilter === pill.id
+                      ? 'bg-[#10508f] text-white border-[#2a2825] shadow-[1px_1px_0_#2a2825]'
+                      : 'bg-[#fffdf8] text-[#53504a] border-[#b9b3a8] hover:border-[#2a2825] hover:text-[#1d1c19]'
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              ))}
+            </div>
+
             <div className="space-y-4 flex-1">
-              {COURSE_CHAPTERS.map((chap) => {
+              {COURSE_CHAPTERS.filter(
+                (chap) => pathFilter === 'all' || getChapterDifficulty(chap.id) === pathFilter
+              ).map((chap) => {
                 const isCurrentChap = chap.id === chapterId;
+                const diff = getChapterDifficulty(chap.id);
+                const diffBadge = DIFFICULTY_BADGE[diff];
+                const chapQuizIds = chap.pages.filter(p => p.selfCheck).map(p => p.selfCheck!.id);
+                const chapQuizDone = chapQuizIds.length > 0 && chapQuizIds.every(id => Boolean(quizProgress[id]));
+
                 return (
                   <div key={chap.id} className="border-2 border-[#2a2825] rounded-xl p-3.5 bg-[#fffdf8] shadow-[2px_2px_0_rgba(42,40,37,0.1)]">
-                    <div className="text-[10px] font-mono text-[#10508f] font-bold uppercase mb-0.5">
-                      CHAPTER {chap.numberString}
+                    <div className="flex items-center justify-between gap-2 mb-0.5">
+                      <div className="text-[10px] font-mono text-[#10508f] font-bold uppercase">
+                        CHAPTER {chap.numberString}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {chapQuizDone && (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[#1c7a4a]" aria-label="Chapter quiz completed" />
+                        )}
+                        <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${diffBadge.className}`}>
+                          {diffBadge.label}
+                        </span>
+                      </div>
                     </div>
                     <div className="text-xs font-bold text-[#1d1c19] mb-2">
                       {chap.title}
@@ -402,6 +495,7 @@ export const CourseReaderView: React.FC<CourseReaderViewProps> = ({
                     <div className="space-y-1">
                       {chap.pages.map((pg, pIdx) => {
                         const isCurrentPage = isCurrentChap && pg.id === pageId;
+                        const isQuizDone = pg.selfCheck ? Boolean(quizProgress[pg.selfCheck.id]) : false;
                         return (
                           <button
                             key={pg.id}
@@ -416,7 +510,15 @@ export const CourseReaderView: React.FC<CourseReaderViewProps> = ({
                             }`}
                           >
                             <span className="truncate">{pIdx + 1}. {pg.headerBarBadge}</span>
-                            {pg.selfCheck && <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-200 text-amber-900 border border-amber-400 font-sans ml-1">Quiz</span>}
+                            {pg.selfCheck && (
+                              <span className={`text-[9px] px-1.5 py-0.5 rounded border font-sans ml-1 shrink-0 ${
+                                isQuizDone
+                                  ? 'bg-[#e9f5ec] text-[#1c7a4a] border-[#1c7a4a] font-bold'
+                                  : 'bg-amber-200 text-amber-900 border-amber-400'
+                              }`}>
+                                {isQuizDone ? 'Done ✓' : 'Quiz'}
+                              </span>
+                            )}
                           </button>
                         );
                       })}
