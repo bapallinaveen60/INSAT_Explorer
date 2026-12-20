@@ -1,13 +1,34 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { Navbar, AppMode } from './components/common/Navbar';
 import { CourseReaderView } from './components/views/CourseReaderView';
-import { SatelliteLabView } from './components/views/SatelliteLabView';
-import { ChannelExplorerView } from './components/views/ChannelExplorerView';
-import { AtmosphericPhysicsLabView } from './components/views/AtmosphericPhysicsLabView';
-import { AlgorithmLabView } from './components/views/AlgorithmLabView';
-import { DataStudioView } from './components/views/DataStudioView';
-import { ProductExplorerView } from './components/views/ProductExplorerView';
 import { COURSE_CHAPTERS } from './data/courseChapters';
+
+const SatelliteLabView = lazy(() =>
+  import('./components/views/SatelliteLabView').then(m => ({ default: m.SatelliteLabView }))
+);
+const ChannelExplorerView = lazy(() =>
+  import('./components/views/ChannelExplorerView').then(m => ({ default: m.ChannelExplorerView }))
+);
+const AtmosphericPhysicsLabView = lazy(() =>
+  import('./components/views/AtmosphericPhysicsLabView').then(m => ({ default: m.AtmosphericPhysicsLabView }))
+);
+const AlgorithmLabView = lazy(() =>
+  import('./components/views/AlgorithmLabView').then(m => ({ default: m.AlgorithmLabView }))
+);
+const DataStudioView = lazy(() =>
+  import('./components/views/DataStudioView').then(m => ({ default: m.DataStudioView }))
+);
+const ProductExplorerView = lazy(() =>
+  import('./components/views/ProductExplorerView').then(m => ({ default: m.ProductExplorerView }))
+);
+
+const LabLoadingFallback = () => (
+  <div className="max-w-4xl mx-auto px-4 py-12">
+    <div className="bg-[#fffdf8] border-2 border-[#2a2825] rounded-2xl p-6 shadow-[3px_3px_0_rgba(42,40,37,0.15)] text-center font-mono text-xs text-[#53504a]">
+      Loading interactive laboratory module...
+    </div>
+  </div>
+);
 
 export function App() {
   const [currentMode, setCurrentMode] = useState<AppMode>('guide');
@@ -111,17 +132,19 @@ export function App() {
           />
         )}
 
-        {currentMode === 'satellite-lab' && <SatelliteLabView />}
+        <Suspense fallback={<LabLoadingFallback />}>
+          {currentMode === 'satellite-lab' && <SatelliteLabView />}
 
-        {currentMode === 'channel-explorer' && <ChannelExplorerView />}
+          {currentMode === 'channel-explorer' && <ChannelExplorerView />}
 
-        {currentMode === 'physics-lab' && <AtmosphericPhysicsLabView />}
+          {currentMode === 'physics-lab' && <AtmosphericPhysicsLabView />}
 
-        {currentMode === 'algorithm-lab' && <AlgorithmLabView />}
+          {currentMode === 'algorithm-lab' && <AlgorithmLabView />}
 
-        {currentMode === 'data-studio' && <DataStudioView />}
+          {currentMode === 'data-studio' && <DataStudioView />}
 
-        {currentMode === 'product-explorer' && <ProductExplorerView />}
+          {currentMode === 'product-explorer' && <ProductExplorerView />}
+        </Suspense>
       </div>
     </div>
   );

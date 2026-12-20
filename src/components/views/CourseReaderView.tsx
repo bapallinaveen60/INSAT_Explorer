@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { COURSE_CHAPTERS } from '../../data/courseChapters';
 import { NumberedStep } from '../common/NumberedStep';
 import { CharacterDialogue } from '../common/CharacterDialogue';
@@ -8,17 +8,24 @@ import { DataTrapAlert } from '../common/DataTrapAlert';
 import { ChapterSelfCheck } from '../common/ChapterSelfCheck';
 import { HandwrittenNote } from '../common/HandwrittenNote';
 import { KaTeXMath } from '../common/KaTeXMath';
-import { OrbitSimulator } from '../simulators/OrbitSimulator';
-import { SixChannelSandbox } from '../simulators/SixChannelSandbox';
-import { PlanckSimulator } from '../simulators/PlanckSimulator';
-import { CloudMaskSimulator } from '../simulators/CloudMaskSimulator';
-import { GpiSimulator } from '../simulators/GpiSimulator';
-import { ImsraSimulator } from '../simulators/ImsraSimulator';
-import { SounderProfileSimulator } from '../simulators/SounderProfileSimulator';
-import { AmvSimulator } from '../simulators/AmvSimulator';
-import { DataStudioInspector } from '../simulators/DataStudioInspector';
 import { ChevronLeft, ChevronRight, Menu, BookOpen, CheckCircle2, Compass, Sparkles } from 'lucide-react';
 import { getAllQuizCompletions, PROGRESS_UPDATED_EVENT, ProgressMap } from '../../utils/progressStorage';
+
+const OrbitSimulator = lazy(() => import('../simulators/OrbitSimulator').then(m => ({ default: m.OrbitSimulator })));
+const SixChannelSandbox = lazy(() => import('../simulators/SixChannelSandbox').then(m => ({ default: m.SixChannelSandbox })));
+const PlanckSimulator = lazy(() => import('../simulators/PlanckSimulator').then(m => ({ default: m.PlanckSimulator })));
+const CloudMaskSimulator = lazy(() => import('../simulators/CloudMaskSimulator').then(m => ({ default: m.CloudMaskSimulator })));
+const GpiSimulator = lazy(() => import('../simulators/GpiSimulator').then(m => ({ default: m.GpiSimulator })));
+const ImsraSimulator = lazy(() => import('../simulators/ImsraSimulator').then(m => ({ default: m.ImsraSimulator })));
+const SounderProfileSimulator = lazy(() => import('../simulators/SounderProfileSimulator').then(m => ({ default: m.SounderProfileSimulator })));
+const AmvSimulator = lazy(() => import('../simulators/AmvSimulator').then(m => ({ default: m.AmvSimulator })));
+const DataStudioInspector = lazy(() => import('../simulators/DataStudioInspector').then(m => ({ default: m.DataStudioInspector })));
+
+const SimulatorFallback = () => (
+  <div className="my-6 bg-[#fffdf8] border-2 border-[#2a2825] rounded-2xl p-6 text-center font-mono text-xs text-[#53504a] shadow-[3px_3px_0_rgba(42,40,37,0.12)]">
+    Loading interactive simulator...
+  </div>
+);
 
 type LearningPathFilter = 'all' | 'beginner' | 'intermediate' | 'advanced';
 
@@ -316,15 +323,19 @@ export const CourseReaderView: React.FC<CourseReaderViewProps> = ({
                   )}
 
                   {/* Embedded Live Simulator */}
-                  {section.simulatorId === 'orbit-geometry' && <OrbitSimulator />}
-                  {section.simulatorId === 'six-channel-sandbox' && <SixChannelSandbox />}
-                  {section.simulatorId === 'planck-blackbody' && <PlanckSimulator />}
-                  {section.simulatorId === 'cloud-mask-sandbox' && <CloudMaskSimulator />}
-                  {section.simulatorId === 'gpi-rainfall' && <GpiSimulator />}
-                  {section.simulatorId === 'imsra-lifecycle' && <ImsraSimulator />}
-                  {section.simulatorId === 'sounder-profile' && <SounderProfileSimulator />}
-                  {section.simulatorId === 'amv-tracking' && <AmvSimulator />}
-                  {section.simulatorId === 'data-studio-inspector' && <DataStudioInspector />}
+                  {section.simulatorId && (
+                    <Suspense fallback={<SimulatorFallback />}>
+                      {section.simulatorId === 'orbit-geometry' && <OrbitSimulator />}
+                      {section.simulatorId === 'six-channel-sandbox' && <SixChannelSandbox />}
+                      {section.simulatorId === 'planck-blackbody' && <PlanckSimulator />}
+                      {section.simulatorId === 'cloud-mask-sandbox' && <CloudMaskSimulator />}
+                      {section.simulatorId === 'gpi-rainfall' && <GpiSimulator />}
+                      {section.simulatorId === 'imsra-lifecycle' && <ImsraSimulator />}
+                      {section.simulatorId === 'sounder-profile' && <SounderProfileSimulator />}
+                      {section.simulatorId === 'amv-tracking' && <AmvSimulator />}
+                      {section.simulatorId === 'data-studio-inspector' && <DataStudioInspector />}
+                    </Suspense>
+                  )}
                 </NumberedStep>
               ) : (
                 <div>
@@ -333,15 +344,19 @@ export const CourseReaderView: React.FC<CourseReaderViewProps> = ({
                       {section.leadParagraph}
                     </p>
                   )}
-                  {section.simulatorId === 'orbit-geometry' && <OrbitSimulator />}
-                  {section.simulatorId === 'six-channel-sandbox' && <SixChannelSandbox />}
-                  {section.simulatorId === 'planck-blackbody' && <PlanckSimulator />}
-                  {section.simulatorId === 'cloud-mask-sandbox' && <CloudMaskSimulator />}
-                  {section.simulatorId === 'gpi-rainfall' && <GpiSimulator />}
-                  {section.simulatorId === 'imsra-lifecycle' && <ImsraSimulator />}
-                  {section.simulatorId === 'sounder-profile' && <SounderProfileSimulator />}
-                  {section.simulatorId === 'amv-tracking' && <AmvSimulator />}
-                  {section.simulatorId === 'data-studio-inspector' && <DataStudioInspector />}
+                  {section.simulatorId && (
+                    <Suspense fallback={<SimulatorFallback />}>
+                      {section.simulatorId === 'orbit-geometry' && <OrbitSimulator />}
+                      {section.simulatorId === 'six-channel-sandbox' && <SixChannelSandbox />}
+                      {section.simulatorId === 'planck-blackbody' && <PlanckSimulator />}
+                      {section.simulatorId === 'cloud-mask-sandbox' && <CloudMaskSimulator />}
+                      {section.simulatorId === 'gpi-rainfall' && <GpiSimulator />}
+                      {section.simulatorId === 'imsra-lifecycle' && <ImsraSimulator />}
+                      {section.simulatorId === 'sounder-profile' && <SounderProfileSimulator />}
+                      {section.simulatorId === 'amv-tracking' && <AmvSimulator />}
+                      {section.simulatorId === 'data-studio-inspector' && <DataStudioInspector />}
+                    </Suspense>
+                  )}
                 </div>
               )}
             </div>
