@@ -631,23 +631,53 @@ const appendixHtml = `
     <div class="step-card">
       <div class="step-num">2</div>
       <div class="step-content">
-        <h3>19-Channel Atmospheric Sounder Channels</h3>
-        <table class="ref-table">
-          <thead>
-            <tr><th>Ch</th><th>Band</th><th>λ (µm)</th><th>Gas</th><th>Peak / Target Layer</th></tr>
-          </thead>
-          <tbody>
-            ${INSAT_SOUNDER_CHANNELS.map(
-              (s) => `<tr>
-                <td class="mono"><strong>${s.number}</strong></td>
-                <td>${esc(s.band)}</td>
-                <td class="mono">${s.centralWavelengthMicrons.toFixed(2)}</td>
-                <td class="mono">${esc(s.principalAbsorbingGas)}</td>
-                <td>${esc(s.targetLayer)} — <span class="muted">${esc(s.purpose)}</span></td>
-              </tr>`
-            ).join('')}
-          </tbody>
-        </table>
+        <h3>19-Channel Atmospheric Sounder (Longwave &amp; Midwave: Ch 1–12)</h3>
+        <div class="table-wrap">
+          <table class="ref-table">
+            <thead>
+              <tr><th>Ch</th><th>Band</th><th>λ (µm)</th><th>Gas</th><th>Peak / Target Layer</th></tr>
+            </thead>
+            <tbody>
+              ${INSAT_SOUNDER_CHANNELS.slice(0, 12)
+                .map(
+                  (s) => `<tr>
+                  <td class="mono"><strong>${s.number}</strong></td>
+                  <td>${esc(s.band)}</td>
+                  <td class="mono">${s.centralWavelengthMicrons.toFixed(2)}</td>
+                  <td class="mono">${esc(s.principalAbsorbingGas)}</td>
+                  <td>${esc(s.targetLayer)} — <span class="muted">${esc(s.purpose)}</span></td>
+                </tr>`
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="step-card">
+      <div class="step-num">3</div>
+      <div class="step-content">
+        <h3>19-Channel Atmospheric Sounder (Shortwave &amp; Visible: Ch 13–19)</h3>
+        <div class="table-wrap">
+          <table class="ref-table">
+            <thead>
+              <tr><th>Ch</th><th>Band</th><th>λ (µm)</th><th>Gas</th><th>Peak / Target Layer</th></tr>
+            </thead>
+            <tbody>
+              ${INSAT_SOUNDER_CHANNELS.slice(12)
+                .map(
+                  (s) => `<tr>
+                  <td class="mono"><strong>${s.number}</strong></td>
+                  <td>${esc(s.band)}</td>
+                  <td class="mono">${s.centralWavelengthMicrons.toFixed(2)}</td>
+                  <td class="mono">${esc(s.principalAbsorbingGas)}</td>
+                  <td>${esc(s.targetLayer)} — <span class="muted">${esc(s.purpose)}</span></td>
+                </tr>`
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   </article>`;
@@ -971,34 +1001,32 @@ const html = `<!doctype html>
       font-weight: 600;
     }
 
-    /* Step Cards */
+    /* Step Cards — clean borderless editorial flow so no outer box is ever sliced across pages */
     .step-card {
       display: block;
       position: relative;
-      background: #fffdf8;
-      border: 1.5px solid #2a2825;
-      border-radius: 9px;
-      padding: 8px 10px 8px 36px;
-      margin-bottom: 7px;
-      box-shadow: 2px 2px 0 rgba(42,40,37,0.12);
+      padding: 2px 0 7px 30px;
+      margin-bottom: 6px;
+      border-bottom: 1px dashed #d5cfc4;
       orphans: 3;
       widows: 3;
     }
     .step-num {
       position: absolute;
-      left: 9px;
-      top: 8px;
-      width: 20px;
-      height: 20px;
+      left: 0;
+      top: 1px;
+      width: 21px;
+      height: 21px;
       border-radius: 50%;
       border: 1.5px solid #2a2825;
-      background: #faf8f2;
-      color: #1d1c19;
+      background: #fffdf8;
+      color: #10508f;
       font-weight: 900;
       font-size: 8pt;
       display: flex;
       align-items: center;
       justify-content: center;
+      box-shadow: 1.5px 1.5px 0 rgba(42,40,37,0.14);
     }
     .step-content { flex: 1; min-width: 0; }
     .step-content h3 {
@@ -1232,6 +1260,8 @@ const html = `<!doctype html>
       padding: 8px 10px;
       margin: 8px 0;
       box-shadow: 2px 2px 0 rgba(42,40,37,0.14);
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .quiz-head {
       display: flex;
@@ -1277,11 +1307,22 @@ const html = `<!doctype html>
     }
 
     /* Reference Tables */
+    .table-wrap {
+      break-inside: avoid;
+      page-break-inside: avoid;
+      background: #fffdf8;
+      border: 1.5px solid #2a2825;
+      border-radius: 8px;
+      padding: 5px;
+      margin-top: 4px;
+      box-shadow: 2px 2px 0 rgba(42,40,37,0.12);
+    }
     .ref-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 7.2pt;
-      margin-top: 4px;
+      font-size: 7pt;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .ref-table th {
       background: #10508f;
