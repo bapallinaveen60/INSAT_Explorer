@@ -13,6 +13,7 @@
     "@types/three": "^0.187.0",
     "katex": "^0.19.1",
     "lucide-react": "^1.70.0",
+    "maplibre-gl": "^6.23.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.187.0"

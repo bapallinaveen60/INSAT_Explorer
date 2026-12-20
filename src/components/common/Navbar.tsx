@@ -2,7 +2,7 @@ import React from 'react';
 import { COURSE_CHAPTERS } from '../../data/courseChapters';
 import { BookOpen, ChevronRight, Menu, Compass } from 'lucide-react';
 
-export type AppMode = 'guide' | 'satellite-lab' | 'channel-explorer' | 'physics-lab' | 'algorithm-lab' | 'data-studio';
+export type AppMode = 'guide' | 'satellite-lab' | 'channel-explorer' | 'physics-lab' | 'algorithm-lab' | 'data-studio' | 'product-explorer';
 
 interface NavbarProps {
   currentMode: AppMode;
@@ -121,6 +121,16 @@ export const Navbar: React.FC<NavbarProps> = ({
             }`}
           >
             Data Studio
+          </button>
+          <button
+            onClick={() => onSelectMode('product-explorer')}
+            className={`px-2 py-1 rounded-md transition-colors cursor-pointer font-bold ${
+              currentMode === 'product-explorer'
+                ? 'bg-[#1b6b3c] text-white'
+                : 'text-[#53504a] hover:text-[#1d1c19]'
+            }`}
+          >
+            Explorer
           </button>
         </div>
       </div>

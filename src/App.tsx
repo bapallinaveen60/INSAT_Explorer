@@ -6,6 +6,7 @@ import { ChannelExplorerView } from './components/views/ChannelExplorerView';
 import { AtmosphericPhysicsLabView } from './components/views/AtmosphericPhysicsLabView';
 import { AlgorithmLabView } from './components/views/AlgorithmLabView';
 import { DataStudioView } from './components/views/DataStudioView';
+import { ProductExplorerView } from './components/views/ProductExplorerView';
 import { COURSE_CHAPTERS } from './data/courseChapters';
 
 export function App() {
@@ -43,6 +44,8 @@ export function App() {
         setCurrentMode('algorithm-lab');
       } else if (hash === '#/lab/datastudio') {
         setCurrentMode('data-studio');
+      } else if (hash === '#/lab/explorer') {
+        setCurrentMode('product-explorer');
       }
     };
 
@@ -82,6 +85,8 @@ export function App() {
       window.location.hash = '#/lab/algorithms';
     } else if (mode === 'data-studio') {
       window.location.hash = '#/lab/datastudio';
+    } else if (mode === 'product-explorer') {
+      window.location.hash = '#/lab/explorer';
     }
   };
 
@@ -115,6 +120,8 @@ export function App() {
         {currentMode === 'algorithm-lab' && <AlgorithmLabView />}
 
         {currentMode === 'data-studio' && <DataStudioView />}
+
+        {currentMode === 'product-explorer' && <ProductExplorerView />}
       </div>
     </div>
   );
