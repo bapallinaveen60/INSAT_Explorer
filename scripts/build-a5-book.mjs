@@ -899,7 +899,7 @@ const html = `<!doctype html>
 
     /* Chapters */
     .chapter-block {
-      page-break-before: always;
+      margin-top: 12px;
     }
     .chapter-banner {
       background: #10508f;
@@ -973,19 +973,21 @@ const html = `<!doctype html>
 
     /* Step Cards */
     .step-card {
-      display: flex;
-      align-items: flex-start;
-      gap: 9px;
+      display: block;
+      position: relative;
       background: #fffdf8;
       border: 1.5px solid #2a2825;
       border-radius: 9px;
-      padding: 8px 10px;
+      padding: 8px 10px 8px 36px;
       margin-bottom: 7px;
       box-shadow: 2px 2px 0 rgba(42,40,37,0.12);
-      break-inside: avoid;
-      page-break-inside: avoid;
+      orphans: 3;
+      widows: 3;
     }
     .step-num {
+      position: absolute;
+      left: 9px;
+      top: 8px;
       width: 20px;
       height: 20px;
       border-radius: 50%;
@@ -997,8 +999,6 @@ const html = `<!doctype html>
       display: flex;
       align-items: center;
       justify-content: center;
-      flex-shrink: 0;
-      margin-top: 1px;
     }
     .step-content { flex: 1; min-width: 0; }
     .step-content h3 {
@@ -1006,6 +1006,8 @@ const html = `<!doctype html>
       font-size: 9.2pt;
       font-weight: 800;
       color: #1d1c19;
+      break-after: avoid;
+      page-break-after: avoid;
     }
     p.lead {
       margin: 0 0 5px 0;
@@ -1230,7 +1232,6 @@ const html = `<!doctype html>
       padding: 8px 10px;
       margin: 8px 0;
       box-shadow: 2px 2px 0 rgba(42,40,37,0.14);
-      break-inside: avoid;
     }
     .quiz-head {
       display: flex;
@@ -1241,9 +1242,10 @@ const html = `<!doctype html>
       border-bottom: 1.5px solid #b9b3a8;
       padding-bottom: 4px;
       margin-bottom: 5px;
+      break-after: avoid;
     }
     .quiz-sub { font-family: "IBM Plex Mono", monospace; font-size: 6.8pt; color: #86817a; font-weight: 400; }
-    .quiz-q { font-weight: 700; font-size: 8.3pt; margin-bottom: 5px; }
+    .quiz-q { font-weight: 700; font-size: 8.3pt; margin-bottom: 5px; break-after: avoid; }
     .quiz-opt {
       display: flex;
       align-items: flex-start;
@@ -1254,6 +1256,7 @@ const html = `<!doctype html>
       background: #faf8f2;
       border: 1px solid #b9b3a8;
       border-radius: 5px;
+      break-inside: avoid;
     }
     .opt-id {
       font-family: "IBM Plex Mono", monospace;
@@ -1270,6 +1273,7 @@ const html = `<!doctype html>
       font-size: 7.5pt;
       color: #14532d;
       line-height: 1.35;
+      break-inside: avoid;
     }
 
     /* Reference Tables */
